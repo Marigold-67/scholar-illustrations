@@ -3,7 +3,7 @@ plugins {
     id 'net.neoforged.moddev' version '2.0.148'
 }
 group = 'dev.marigold'
-version = '0.2.1-dev'
+version = '0.2.2-beta'
 base { archivesName = 'scholar-illustrations-1.21.1' }
 java { toolchain.languageVersion = JavaLanguageVersion.of(21); withSourcesJar() }
 repositories { maven { url = 'https://api.modrinth.com/maven' }; mavenCentral() }
@@ -46,7 +46,7 @@ if (project.hasProperty('smokeTest')) {
     }
 }
 dependencies {
-    implementation 'maven.modrinth:scholar:ZIsoNOTJ'
+    implementation 'maven.modrinth:scholar:HyAU2rtB'
     testImplementation platform('org.junit:junit-bom:5.11.3')
     testImplementation 'org.junit.jupiter:junit-jupiter'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'

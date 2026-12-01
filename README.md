@@ -1,67 +1,65 @@
 # Scholar Illustrations
 
-Scholar Illustrations is an independent addon for [Scholar](https://www.curseforge.com/minecraft/mc-mods/scholar) that adds drawing and PNG image placement to book pages. It was developed for illustrated journals, notes, and other in-game books.
+Scholar Illustrations is an addon for [Scholar](https://www.curseforge.com/minecraft/mc-mods/scholar) that lets players draw and place PNG images directly onto book pages. It was originally made for a Minecraft roleplay server, but works just as well for illustrated journals, stories, research notes, and other books.
 
 ## Features
 
-- Draw on either page using configurable brush sizes and colors, an eraser, and undo/redo.
-- Import PNG images, position them, and resize them on book pages.
-- Use HQ mode to retain detail in imported images when resizing.
-- Render illustrations above or below book text.
-- Show or hide the illustration controls in Scholar's editor.
-- Synchronize and store illustrations on multiplayer servers.
+- Draw on either page with a brush, eraser, multiple colors, and adjustable brush sizes.
+- Undo and redo drawing, image placement, and text-layer changes.
+- Import PNG images and move or resize them on the page.
+- Preserve higher-resolution PNGs (up to 2048 × 2048 pixels) without repeatedly resampling them when resized.
+- Choose whether a page's artwork appears **above or below the book's text**, including drawings over writing.
+- Hide or show the illustration controls using a small pencil button in Scholar's editor.
+- Save illustrations with books so they remain visible to other players on the same server, including in signed books.
 
-## Compatibility
+## Compatibility and installation
 
-- Minecraft 1.21.1
-- NeoForge 21.1.250 or newer in the 21.1 series
-- Scholar 1.2.10 (required, installed separately)
-- Java 21
+**Current addon version:** `0.2.2-beta`
 
-Install Scholar Illustrations on both the server and participating clients. Scholar is not bundled with this addon.
+- **Minecraft:** Java Edition 1.21.1
+- **Mod loader:** NeoForge 21.1.250 or newer in the 21.1 series
+- **Scholar:** NeoForge versions **1.2.9, 1.2.10, and 1.2.11**
+- **Java:** 21
 
-The tested binary may be distributed as `scholar-illustrations-1.21.1-0.2.1.jar`. Its embedded version remains `0.2.1-dev`; renaming the JAR does not change the internal version or binary contents.
+Install Scholar and Scholar Illustrations in the `mods` folder on **both the server and participating clients**. Use compatible, matching mod versions across the server and clients. Scholar is a required dependency; it is not included in this repository or the addon JAR.
 
-## Usage
+When updating, replace the previous Scholar Illustrations JAR instead of keeping both versions. Existing illustrated books from `0.2.1-dev` can be used with `0.2.2-beta` without migrating artwork. Keep your world's artwork data when updating.
 
-Open a writable book in Scholar. Use the pencil button to show the illustration controls, then select **Draw L** or **Draw R** to work on a page. The drawing editor provides brush, eraser, and image import tools.
+Compatibility with Scholar versions outside **1.2.9–1.2.11** has not been established. This addon currently targets Minecraft **1.21.1** only.
 
-Imported images can be positioned and resized. HQ mode retains the source PNG data, while standard mode imports into the drawing canvas. Use **Above text / Below text** to control how illustrations are layered with the page's writing. Save the book to preserve the changes.
+## Using the addon
 
-## Known limitations
+1. Open a writable book in Scholar.
+2. Click the **pencil** button to show **Draw L** and **Draw R**.
+3. Choose a page and draw, or select **Import PNG** to place an image.
+4. Use **Above text / Below text** to choose how the artwork overlaps the writing.
+5. Save the illustration and continue editing your book normally.
 
-- Illustrations are associated with page numbers. Inserting or deleting pages may not move illustrations with the surrounding text.
-- A page can contain one HQ PNG image in addition to its drawing layer.
-- Text does not automatically wrap around illustrations.
-- The addon supports up to 16 illustrated pages per book.
-- Older development builds may not understand newer artwork metadata; update server and clients together.
+HQ image importing is enabled by default. It preserves the image's original pixels separately from its position and size on the page. The **Move PNG** tool lets you adjust an existing HQ image after reopening the page. Turning HQ off flattens the next imported image into the lower-resolution drawing canvas.
 
-## Server data and backups
+## Notes and limitations
 
-Illustration data is stored in the world under `data/scholar_illustrations/`. Include this directory when backing up the world.
+- Illustrations are attached to **page numbers**. Inserting or removing book pages does not automatically move their artwork with the text.
+- Each page supports one preserved HQ PNG layer and a separate drawing layer; there is no general multilayer editor.
+- Text does not automatically wrap around images or drawings.
+- The input PNG limit is 8 MiB, with up to 2048 × 2048 pixels for preserved HQ imports.
+- The server stores artwork separately from the book item. **Back up the entire world, including `data/scholar_illustrations/`.** Moving a book to another world does not automatically move its artwork files.
+- Some other mods that replace Scholar's book screens or behavior may conflict with the addon.
 
-## Building
+## Development and testing
 
-This archive contains the source project, Gradle wrapper, and tests. It does not include Scholar's source code or compiled JAR.
+The project includes its Java source, Gradle wrapper, unit tests, and development-only runtime checks. Build with **JDK 21**:
 
-A Java 21 installation is required. Build from the project directory with:
-
-Windows:
-
-```bat
-.\gradlew.bat build
+```bash
+./gradlew clean build
 ```
 
-Linux/macOS:
+On Windows, use `gradlew.bat clean build` instead. The production JAR is written to `build/libs/scholar-illustrations-1.21.1-0.2.2-beta.jar`.
 
-```sh
-bash ./gradlew build
-```
+For this beta, dedicated-server GameTests passed against Scholar **1.2.9, 1.2.10, and 1.2.11**. An isolated Scholar 1.2.11 client passed 20 in-game checks covering drawing, PNG rendering, text layering, signing, saving, and reopening artwork. Independent live multiplayer clients and the native PNG file picker were not part of those automated checks. See `TEST-RESULTS.md` for details.
 
-Gradle downloads the required build dependencies. Output JARs are written to `build/libs/`. Development-only smoke-test code is located in `src/smoke/` and is not included in a default build.
+## Credits and license
 
-## License and attribution
+Scholar Illustrations is an independent addon for [Scholar](https://github.com/mortuusars/Scholar), created by **mortuusars**. It is not affiliated with or endorsed by Scholar's original developer.
 
-Scholar Illustrations is licensed under the GNU General Public License, version 3 only (`GPL-3.0-only`). See [LICENSE](LICENSE) for the complete terms.
-
-Scholar is developed by **mortuusars**. This is an independent addon and is not an official Scholar project or endorsed by its developer. The addon requires Scholar, which must be obtained separately.
+Scholar Illustrations is licensed under **GNU GPLv3**. See `LICENSE` for the full terms. Scholar itself is a separate required dependency and is not redistributed with this addon.

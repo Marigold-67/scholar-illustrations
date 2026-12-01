@@ -21,9 +21,9 @@ import java.util.concurrent.atomic.AtomicReference;
 @PrefixGameTestTemplate(false)
 public final class DedicatedSmoke {
     private static void check(boolean condition,String message){if(!condition)throw new AssertionError(message);}
-    @GameTest(template="empty",timeoutTicks=20000)
+    // Run the asynchronous upload in its own batch because the tests reset shared server state.
+    @GameTest(template="empty",batch="hqPersistence",timeoutTicks=20000)
     public static void highResolutionChunkedPersistence(GameTestHelper helper){
-        // The older synchronous cases finish first, before this case resets shared server state.
         helper.runAfterDelay(5,()->{
             var level=helper.getLevel();
             var creator=FakePlayerFactory.get(level,new GameProfile(UUID.randomUUID(),"HQCreator"));
