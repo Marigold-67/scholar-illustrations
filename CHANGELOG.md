@@ -1,5 +1,48 @@
 # Changes
 
+## 0.3.0-beta
+
+- Keep up to eight HQ PNGs on each page within a combined 32 MiB decoded image budget. Use the PNG selector to edit or remove individual layers.
+- Choose HQ Original or LQ Pixelated in the placement preview. Drag the image to move it and pull a corner to resize it proportionally.
+- Draw on a centered page with a dimmed live-world backdrop, brush and eraser size sliders, and a cursor preview.
+- Keep saved artwork from earlier releases. Multi-image pages use SIA3, and artwork transfers use network protocol 4. Update the server and every client together.
+- Supports Scholar 1.2.9 through 1.2.11 on NeoForge for Minecraft 1.21.1. Requires Java 21.
+
+## 0.2.3-beta.7
+
+- Keep multiple HQ PNGs on the same book page. New imports add a layer, and the PNG selector targets individual images for editing or removal.
+- Read older artwork directly and use a new format for multi-image pages. Update the server and all clients to network protocol 4.
+
+## 0.2.3-beta.6
+
+- Choose HQ Original or LQ Pixelated in the PNG import preview. Switch between them before placing the image.
+
+## 0.2.3-beta.5
+
+- Drag a PNG to move it and pull any corner to resize it proportionally inside the page. Confirm or discard placement with the contextual controls.
+- Group import quality, text layering, and cleanup in Options. Show Edit PNG when the page contains a movable PNG and dim unavailable history buttons.
+- Make clearing artwork an undoable draft edit that applies when saved.
+
+## 0.2.3-beta.4
+
+- Darken the full-screen drawing backdrop to 80% opacity.
+- Center the drawing page itself and keep the tools beside it on the left.
+
+## 0.2.3-beta.3
+
+- Add a translucent tint across the whole drawing screen and center the tools and page over it.
+
+## 0.2.3-beta.2
+
+- Use the full screen for drawing with a live world backdrop. The page scales automatically to fit beside the tools.
+- Use the slider to set brush and eraser size. Remove the size presets, Tab peek, and manual page zoom.
+
+## 0.2.3-beta.1
+
+- Dock the editor with controls on the left and the drawing page beside them, leaving the world visible around the panel. Hold Tab to hide the editor and release it to return to the same draft.
+- Use a 1–16 pixel slider, six size presets, separate brush and eraser sizes, and a cursor preview of the pixels each tool affects. Zoom to 2x when the window has room.
+- Redraw the illustration toggle as a pixel-art pencil.
+
 ## 0.2.2-beta
 
 - Support Scholar 1.2.9 through 1.2.11 on NeoForge for Minecraft 1.21.1.

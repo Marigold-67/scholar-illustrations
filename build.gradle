@@ -3,7 +3,7 @@ plugins {
     id 'net.neoforged.moddev' version '2.0.148'
 }
 group = 'dev.marigold'
-version = '0.2.2-beta'
+version = '0.3.0-beta'
 base { archivesName = 'scholar-illustrations-1.21.1' }
 java { toolchain.languageVersion = JavaLanguageVersion.of(21); withSourcesJar() }
 repositories { maven { url = 'https://api.modrinth.com/maven' }; mavenCentral() }

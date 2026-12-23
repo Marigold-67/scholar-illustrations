@@ -3,7 +3,7 @@ loaderVersion="[4,)"
 license="GPL-3.0-only"
 [[mods]]
 modId="scholar_illustrations"
-version="0.2.2-beta"
+version="0.3.0-beta"
 displayName="Scholar Illustrations"
 description='''Drawing and local PNG illustrations inside Scholar books.'''
 [[dependencies.scholar_illustrations]]

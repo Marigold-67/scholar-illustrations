@@ -14,15 +14,20 @@ import java.util.function.Consumer;
 import java.util.function.IntUnaryOperator;
 
 final class ClientAssets {
-    record Image(ResourceLocation texture,ResourceLocation imageTexture,PageAsset asset){
+    record Image(ResourceLocation texture,List<ResourceLocation> imageTextures,PageAsset asset){
         int[] pixels(){return asset.drawing();}
         void draw(GuiGraphics g,int x,int y,int scale){
             RenderSystem.enableBlend();RenderSystem.defaultBlendFunc();
-            if(asset.image()!=null){var layer=asset.image();var r=layer.rect();var s=layer.source();
-                g.blit(imageTexture,x+r.x()*scale,y+r.y()*scale,r.width()*scale,r.height()*scale,0,0,s.width(),s.height(),s.width(),s.height());}
+            for(int i=0;i<asset.layers().size();i++){
+                drawLayer(g,imageTextures.get(i),asset.layers().get(i),x,y,scale);
+            }
             g.blit(texture,x,y,114*scale,128*scale,0,0,114,128,114,128);
             RenderSystem.disableBlend();
         }
+    }
+    static void drawLayer(GuiGraphics g,ResourceLocation texture,PageAsset.Layer layer,int x,int y,int scale){
+        var r=layer.rect();var s=layer.source();
+        g.blit(texture,x+r.x()*scale,y+r.y()*scale,r.width()*scale,r.height()*scale,0,0,s.width(),s.height(),s.width(),s.height());
     }
     private static final Minecraft MC=Minecraft.getInstance();
     private static final LinkedHashMap<String,Image> images=new LinkedHashMap<>(32,.75f,true);
@@ -58,15 +63,19 @@ final class ClientAssets {
         }).whenComplete((asset,error)->MC.execute(()->{
             if(epoch!=generation)return;loading.remove(hash);
             if(error!=null){failure.accept("Artwork could not be decoded");return;}
+            evict(hash);
             String prefix="cached/"+hash;
             int[] drawing=asset.drawing();
             ResourceLocation texture=upload(prefix+"/drawing",114,128,i->drawing[i],false);
-            ResourceLocation image=null;
-            if(asset.image()!=null){var source=asset.image().source();image=upload(prefix+"/image",source.width(),source.height(),source::pixel,true);}
-            Image previous=images.put(hash,new Image(texture,image,asset));
-            if(previous!=null)decodedBytes-=previous.asset.decodedBytes();
+            List<ResourceLocation> layers=new ArrayList<>(asset.layers().size());
+            for(var layer:asset.layers()){
+                var source=layer.source();
+                layers.add(upload(prefix+"/image/"+layers.size(),source.width(),source.height(),source::pixel,true));
+            }
+            images.put(hash,new Image(texture,List.copyOf(layers),asset));
             decodedBytes+=asset.decodedBytes();
-            while(images.size()>32||decodedBytes>64L*1024*1024){
+            // A spread can display two pages at the per-page image budget.
+            while(images.size()>32||decodedBytes>2*(PageAsset.MAX_IMAGE_BYTES+RasterCodec.PIXELS*4L)){
                 String oldest=images.keySet().iterator().next();evict(oldest);tried.remove(oldest);
             }
         }));
@@ -92,7 +101,8 @@ final class ClientAssets {
     }
     private static void evict(String hash){
         Image removed=images.remove(hash);if(removed==null)return;decodedBytes-=removed.asset.decodedBytes();
-        MC.getTextureManager().release(removed.texture);if(removed.imageTexture!=null)MC.getTextureManager().release(removed.imageTexture);
+        MC.getTextureManager().release(removed.texture);
+        for(var texture:removed.imageTextures)MC.getTextureManager().release(texture);
     }
     static void clear(){epoch++;for(String hash:new ArrayList<>(images.keySet()))evict(hash);tried.clear();loading.clear();}
 }

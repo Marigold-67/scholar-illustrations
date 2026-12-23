@@ -21,4 +21,20 @@ class PixelCanvasTest {
         assertEquals(0x8000FF00,PixelCanvas.blend(0,0x8000FF00));
         assertEquals(0xFF7F8000,PixelCanvas.blend(0xFFFF0000,0x8000FF00));
     }
+    @Test void brushStampsAreSymmetricAndMatchThePreviewAtEverySize(){
+        int center=32;
+        int ink=0xFF222222;
+        for(int size=1;size<=16;size++){
+            PixelCanvas canvas=new PixelCanvas(new int[RasterCodec.PIXELS]);
+            canvas.line(center,center,center,center,size,ink);
+            int[] pixels=canvas.pixels();
+            int min=PixelCanvas.brushStart(size),max=PixelCanvas.brushEnd(size)-1;
+            assertEquals(size,max-min+1);
+            for(int y=min-1;y<=max+1;y++)for(int x=min-1;x<=max+1;x++){
+                int pixel=pixels[(center+y)*114+center+x];
+                assertEquals(PixelCanvas.inBrush(x,y,size)?ink:0,pixel,"Preview and stroke differ at size "+size);
+                assertEquals(pixel,pixels[(center+y)*114+center+min+max-x],"Stamp is asymmetric at size "+size);
+            }
+        }
+    }
 }

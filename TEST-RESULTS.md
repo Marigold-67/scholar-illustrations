@@ -1,5 +1,17 @@
 # Test results
 
+## 0.3.0-beta release verification
+
+23 December 2026. Java 21, Minecraft 1.21.1, and NeoForge 21.1.259.
+
+| Area | Result |
+| --- | --- |
+| Dedicated server | All three GameTests passed independently with Scholar 1.2.9, 1.2.10, and 1.2.11. Coverage included multi-image transfers, persistence, invalid requests, and lectern editing. |
+| Singleplayer | The Scholar 1.2.11 GUI checks passed for drawing, switching PNG modes, importing multiple HQ images, editing and undoing placement, text layering, signing, and reopening artwork after a world restart. |
+| Existing artwork | A beta.6 asset decoded and re-encoded byte for byte. Two 2048 × 2048 HQ layers round-tripped without pixel loss, and the decoder rejected an invalid layer count. |
+
+The GUI checks use a PNG fixture with an in-memory singleplayer connection. Native file-picker interaction, independent TCP clients, and the full roleplay modpack were outside their scope. The standalone Gradle JUnit task requires dependencies that were unavailable in the offline build cache.
+
 ## 0.2.2-beta compatibility
 
 Date: 1 December 2026 (Europe/Berlin). Java 21, Minecraft 1.21.1, and NeoForge 21.1.259.
@@ -11,7 +23,7 @@ Date: 1 December 2026 (Europe/Berlin). Java 21, Minecraft 1.21.1, and NeoForge 2
 
 ## 0.2.1-dev verification history
 
-Date: 22 October 2026 (Europe/Berlin). Runtime: Java 21, Minecraft 1.21.1, NeoForge 21.1.259, official Scholar 1.2.10. Only the addon and Scholar were loaded in isolated development worlds. No existing modpack or WinterNode files were changed.
+Date: 22 October 2026 (Europe/Berlin). Runtime: Java 21, Minecraft 1.21.1, NeoForge 21.1.259, official Scholar 1.2.10. Only the addon and Scholar were loaded in isolated development worlds. No existing modpack or production server files were changed.
 
 ## Text ordering verified in 0.2.1-dev
 
@@ -55,19 +67,19 @@ The recovery check also opens a world saved by the old renderer, then verifies t
 | Existing books | A vanilla writable book without addon data remains unchanged on read. Copying and item transmutation retain artwork plus unrelated custom data. |
 | Data robustness | Automated tests cover random/worst-case raster size, canonical encoding, transparency, corrupt/truncated/oversized/trailing payloads, decompression bombs, path-safe hashes, bounded history, invalid PNGs, dimension/file limits, asset reload/deduplication/corruption, book manifests and packet codec limits. |
 
-The clean distribution build runs 32 JUnit tests. Its exact count and runtime pass markers are included in `evidence/test-execution.txt` in the complete bundle.
+The 0.2.1 development distribution build ran 32 JUnit tests. The complete development bundle records the exact count and runtime pass markers in `evidence/test-execution.txt`.
 
 ## Not verified — do not treat as passed
 
 - Native operating-system file-picker interaction. Its real callback is wired into the tested import path, but the automated GUI harness supplies a selected PNG fixture rather than interacting with the dialog.
 - Two independently running multiplayer clients connected over TCP. The actual GUI exercises a local integrated-server connection; dedicated GameTests use distinct server player fixtures with captured payload replies. These are useful but do not equal a two-client network test.
-- A normal WinterNode deployment, its filesystem/backup policy, Linux client file dialogs, or the roughly 170-mod roleplay pack. No server credentials or live server test environment were provided, and the installed modpack was not modified.
+- A production server deployment, its filesystem/backup policy, Linux client file dialogs, or a full modpack. No server credentials or live server test environment were provided, and the installed modpack was not modified.
 - Full client-side lectern GUI workflows under simultaneous readers/editors. Only the server menu authorization/save/delete path was separately tested.
 - Every Scholar formatting action, text import/export case, GUI scale, modded book item, other permission mod, or other NeoForge/Scholar release.
 - Quota-exhaustion load testing, prolonged multi-user stress, simulated disk failure, and power-loss crash recovery. Quotas and atomic write paths are implemented, not all failure conditions were physically simulated.
 
 ## First server trial
 
-Use a backed-up test copy of the world with the real modpack. Install the same addon JAR on the server and two clients. Confirm an old book's formatting first; then draw, import an HQ PNG via the native picker, save/reopen and resize it, sign/copy/trade the book, read it from the second client, save it in a chest, restart the dedicated server and reconnect. Test a writable book on a lectern as well. Verify the world's `data/scholar_illustrations/` folder is included in WinterNode backups.
+Use a backed-up test copy of the world with the real modpack. Install the same addon JAR on the server and two clients. Confirm an old book's formatting first; then draw, import an HQ PNG via the native picker, save/reopen and resize it, sign/copy/trade the book, read it from the second client, save it in a chest, restart the dedicated server and reconnect. Test a writable book on a lectern as well. Verify the world's `data/scholar_illustrations/` folder is included in server backups.
 
 The addon is **a compiled development release, not a claim of full modpack certification**. See README.md for resolution/storage limits and the fixed-page-index limitation.

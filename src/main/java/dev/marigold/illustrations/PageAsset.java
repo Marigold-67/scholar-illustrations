@@ -1,15 +1,23 @@
 package dev.marigold.illustrations;
 
-/** Pixel drawing plus one independently positioned, lossless image layer. */
-public record PageAsset(int[] drawing, Layer image) {
+import java.util.List;
+
+/** Pixel drawing plus independently positioned lossless images, back to front. */
+public record PageAsset(int[] drawing, List<Layer> layers) {
+    public static final int MAX_LAYERS=8;
+    public static final long MAX_IMAGE_BYTES=32L*1024*1024;
+
     public PageAsset {
         if(drawing.length!=RasterCodec.PIXELS)throw new IllegalArgumentException("Wrong drawing dimensions");
+        layers=List.copyOf(layers);
+        if(layers.size()>MAX_LAYERS||imageBytes(layers)>MAX_IMAGE_BYTES)
+            throw new IllegalArgumentException("Too many HQ images or too much image data on this page");
         drawing=drawing.clone();
     }
     @Override public int[] drawing(){return drawing.clone();}
     public record Rect(int x,int y,int width,int height){
         public Rect {
-            if(x<0||y<0||width<1||height<1||x+width>114||y+height>128)
+            if(x<0||y<0||width<1||height<1||x>114-width||y>128-height)
                 throw new IllegalArgumentException("Image must fit inside the page");
         }
     }
@@ -30,5 +38,6 @@ public record PageAsset(int[] drawing, Layer image) {
         public int pixel(int index){return pixels[index];}
         public long bytes(){return (long)pixels.length*4;}
     }
-    public long decodedBytes(){return RasterCodec.PIXELS*4L+(image==null?0:image.source.bytes());}
+    public static long imageBytes(List<Layer> layers){return layers.stream().mapToLong(layer->layer.source().bytes()).sum();}
+    public long decodedBytes(){return RasterCodec.PIXELS*4L+imageBytes(layers);}
 }

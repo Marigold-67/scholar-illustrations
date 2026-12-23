@@ -1,0 +1,7 @@
+.gradle/
+build/
+run/
+run-server/
+run-smoke/
+run-gametest/
+*.log

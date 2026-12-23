@@ -27,7 +27,7 @@ public final class ServerArtwork {
     private static final Map<UUID,Upload> uploads=new HashMap<>();
     private static final Map<Key,Outgoing> outgoing=new HashMap<>();
     private static final Map<Key,Long> loading=new HashMap<>();
-    private static final long BUFFER_BUDGET=64L*1024*1024;
+    private static final long BUFFER_BUDGET=2L*PageCodec.MAX_BYTES;
     private static long reserved,generation;
     private static AssetStore store;
     private static ExecutorService worker;
@@ -69,7 +69,7 @@ public final class ServerArtwork {
             if(r.op()==Network.BEGIN){
                 if(uploads.containsKey(player.getUUID()))throw new IllegalArgumentException("An artwork upload is already active");
                 int size=ChunkTransfer.number(r.data());
-                if(size<1||size>PageCodec.MAX_BYTES)throw new IllegalArgumentException("Artwork exceeds 17 MiB");
+                if(size<1||size>PageCodec.MAX_BYTES)throw new IllegalArgumentException("Artwork exceeds 33 MiB");
                 checkPageLimit(art,r.page(),true);reserve(size);uploads.put(player.getUUID(),new Upload(r,size));
                 progress(context,r,art,0);return;
             }

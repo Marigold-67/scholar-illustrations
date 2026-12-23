@@ -47,7 +47,7 @@ public final class AssetStore {
     }
     public synchronized long size(String hash)throws IOException{return Files.size(path(hash));}
     public synchronized boolean highResolution(String hash)throws IOException{
-        try(var input=Files.newInputStream(path(hash))){byte[] header=input.readNBytes(4);return header.length==4&&header[3]==2;}
+        try(var input=Files.newInputStream(path(hash))){byte[] header=input.readNBytes(4);return header.length==4&&(header[3]==2||header[3]==3);}
     }
     private Path path(String hash)throws IOException {
         if(!RasterCodec.validHash(hash))throw new IOException("Invalid artwork reference");

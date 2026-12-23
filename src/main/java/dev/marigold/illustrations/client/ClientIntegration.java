@@ -67,26 +67,35 @@ public final class ClientIntegration {
         Network.clientReceiver=ClientIntegration::receive;
         NeoForge.EVENT_BUS.addListener((ClientTickEvent.Post e)->pump());
         NeoForge.EVENT_BUS.addListener(ClientIntegration::init);
-        NeoForge.EVENT_BUS.addListener((ScreenEvent.Render.Post e)->{
-            if(active(e.getScreen()))current.panel.render(e.getGuiGraphics(),e.getMouseX(),e.getMouseY());
+        NeoForge.EVENT_BUS.addListener((ScreenEvent.Render.Pre e)->{
+            if(isIllustrating(e.getScreen())){
+                e.setCanceled(true);
+                current.panel.render(e.getGuiGraphics(),e.getMouseX(),e.getMouseY());
+            }
         });
         NeoForge.EVENT_BUS.addListener((ScreenEvent.MouseButtonPressed.Pre e)->{
-            if(active(e.getScreen())){current.panel.click(e.getMouseX(),e.getMouseY(),e.getButton());e.setCanceled(true);}
+            if(isIllustrating(e.getScreen())){current.panel.click(e.getMouseX(),e.getMouseY(),e.getButton());e.setCanceled(true);}
         });
         NeoForge.EVENT_BUS.addListener((ScreenEvent.MouseDragged.Pre e)->{
-            if(active(e.getScreen())){current.panel.drag(e.getMouseX(),e.getMouseY());e.setCanceled(true);}
+            if(isIllustrating(e.getScreen())){
+                if(e.getMouseButton()==0)current.panel.drag(e.getMouseX(),e.getMouseY());
+                e.setCanceled(true);
+            }
         });
         NeoForge.EVENT_BUS.addListener((ScreenEvent.MouseButtonReleased.Pre e)->{
-            if(active(e.getScreen())){current.panel.release();e.setCanceled(true);}
+            if(isIllustrating(e.getScreen())){
+                if(e.getButton()==0)current.panel.release();
+                e.setCanceled(true);
+            }
         });
         NeoForge.EVENT_BUS.addListener((ScreenEvent.MouseScrolled.Pre e)->{
-            if(active(e.getScreen())){current.panel.scroll(e.getScrollDeltaY());e.setCanceled(true);}
+            if(isIllustrating(e.getScreen()))e.setCanceled(true);
         });
         NeoForge.EVENT_BUS.addListener((ScreenEvent.KeyPressed.Pre e)->{
-            if(active(e.getScreen())){current.panel.key(e.getKeyCode());e.setCanceled(true);}
+            if(isIllustrating(e.getScreen())){current.panel.key(e.getKeyCode());e.setCanceled(true);}
         });
-        NeoForge.EVENT_BUS.addListener((ScreenEvent.KeyReleased.Pre e)->{if(active(e.getScreen()))e.setCanceled(true);});
-        NeoForge.EVENT_BUS.addListener((ScreenEvent.CharacterTyped.Pre e)->{if(active(e.getScreen()))e.setCanceled(true);});
+        NeoForge.EVENT_BUS.addListener((ScreenEvent.KeyReleased.Pre e)->{if(isIllustrating(e.getScreen()))e.setCanceled(true);});
+        NeoForge.EVENT_BUS.addListener((ScreenEvent.CharacterTyped.Pre e)->{if(isIllustrating(e.getScreen()))e.setCanceled(true);});
         NeoForge.EVENT_BUS.addListener((ScreenEvent.Closing e)->{
             if(current!=null&&current.screen==e.getScreen()){
                 if(!current.token.equals(Network.NONE))current.send(Network.CLOSE,0,new byte[0],"");
@@ -98,7 +107,7 @@ public final class ClientIntegration {
             current=null;downloads.clear();failed.clear();ClientAssets.clear();
         });
     }
-    private static boolean active(Screen screen){return current!=null&&current.screen==screen&&current.panel!=null;}
+    public static boolean isIllustrating(Screen screen){return current!=null&&current.screen==screen&&current.panel!=null;}
     private static void init(ScreenEvent.Init.Post event) {
         if(!(event.getScreen() instanceof SpreadBookScreen screen))return;
         if(current==null||current.screen!=screen){current=new Context(screen);failed.clear();}
@@ -114,7 +123,7 @@ public final class ClientIntegration {
         left.visible=toolsExpanded;right.visible=toolsExpanded;
         event.addListener(left);event.addListener(right);
         IllustrationToolsButton toggle=new IllustrationToolsButton(
-                Math.max(2,Math.min(screen.width-20,spread.illustrations$left()+299)),spread.illustrations$top()+70,
+                Math.max(2,Math.min(screen.width-22,spread.illustrations$left()+299)),spread.illustrations$top()+70,
                 button->{
                     toolsExpanded=!toolsExpanded;
                     left.visible=toolsExpanded;right.visible=toolsExpanded;

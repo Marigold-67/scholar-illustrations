@@ -36,9 +36,11 @@ public final class DedicatedSmoke {
             check(response.get().kind()==Network.SESSION,"HQ session failed");UUID token=response.get().token();
             int[] pixels=new int[512*256];var random=new Random(129);for(int i=0;i<pixels.length;i++)pixels[i]=random.nextInt();
             pixels[0]=0x7F123456;
-            byte[] encoded=PageCodec.encode(new PageAsset(new int[RasterCodec.PIXELS],new PageAsset.Layer(new PageAsset.Source(512,256,pixels),new PageAsset.Rect(3,22,108,54))));
+            var firstLayer=new PageAsset.Layer(new PageAsset.Source(512,256,pixels),new PageAsset.Rect(3,22,108,54));
+            var secondLayer=new PageAsset.Layer(new PageAsset.Source(1,1,new int[]{0xFF42A5F5}),new PageAsset.Rect(4,90,16,16));
+            byte[] encoded=PageCodec.encode(new PageAsset(new int[RasterCodec.PIXELS],List.of(firstLayer,secondLayer)));
             check(encoded.length>30000,"HQ fixture must span packets");
-            byte[] tiny=PageCodec.encode(new PageAsset(new int[RasterCodec.PIXELS],new PageAsset.Layer(new PageAsset.Source(1,1,new int[]{-1}),new PageAsset.Rect(0,0,1,1))));
+            byte[] tiny=PageCodec.encode(new PageAsset(new int[RasterCodec.PIXELS],List.of(secondLayer)));
             ServerArtwork.handle(new Network.Request(102,Network.PUT,0,-1,token,0,0,"",tiny),ctx);
             check(response.get().kind()==Network.ERROR,"HQ payload accepted through synchronous legacy path");
             ServerArtwork.handle(new Network.Request(103,Network.BEGIN,0,-1,token,0,0,"",ChunkTransfer.number(PageCodec.MAX_BYTES+1)),ctx);
@@ -79,7 +81,12 @@ public final class DedicatedSmoke {
                             if(received==null)received=new ChunkTransfer(total);byte[] part=new byte[buffer.remaining()];buffer.get(part);received.append(offset,part);
                             if(received.complete()){
                                 check(Arrays.equals(encoded,received.finish()),"Persistent HQ bytes changed");
-                                try{PageAsset loaded=PageCodec.decode(received.finish());check(loaded.image().source().width()==512&&loaded.image().source().pixel(0)==0x7F123456,"HQ pixels lost");}
+                                try{
+                                    PageAsset loaded=PageCodec.decode(received.finish());
+                                    check(loaded.layers().size()==2&&loaded.layers().getFirst().source().width()==512
+                                            &&loaded.layers().getFirst().source().pixel(0)==0x7F123456
+                                            &&loaded.layers().getLast().source().pixel(0)==0xFF42A5F5,"HQ layer pixels lost");
+                                }
                                 catch(java.io.IOException e){throw new AssertionError("HQ decode failed",e);}
                                 ServerArtwork.clear();Illustrations.LOG.info("DEDICATED SMOKE PASS: HQ chunk upload/download, malformed/oversized rejection, legacy-path rejection, serialized transfer to second player, store restart, exact source pixels");helper.succeed();return;
                             }

@@ -64,7 +64,7 @@ public final class Network {
         public Type<? extends CustomPacketPayload> type(){return TYPE;}
     }
     public static void register(RegisterPayloadHandlersEvent event) {
-        var registrar=event.registrar("3");
+        var registrar=event.registrar("4");
         registrar.playToServer(Request.TYPE,Request.CODEC,(p,c)->c.enqueueWork(()->ServerArtwork.handle(p,c)));
         registrar.playToClient(Reply.TYPE,Reply.CODEC,(p,c)->c.enqueueWork(()->clientReceiver.accept(p)));
     }
