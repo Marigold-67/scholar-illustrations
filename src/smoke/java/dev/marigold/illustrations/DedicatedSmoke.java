@@ -38,7 +38,18 @@ public final class DedicatedSmoke {
             pixels[0]=0x7F123456;
             var firstLayer=new PageAsset.Layer(new PageAsset.Source(512,256,pixels),new PageAsset.Rect(3,22,108,54));
             var secondLayer=new PageAsset.Layer(new PageAsset.Source(1,1,new int[]{0xFF42A5F5}),new PageAsset.Rect(4,90,16,16));
-            byte[] encoded=PageCodec.encode(new PageAsset(new int[RasterCodec.PIXELS],List.of(firstLayer,secondLayer)));
+            List<PageAsset.Layer> layers=new ArrayList<>();
+            layers.add(firstLayer);
+            for(int i=1;i<PageAsset.MAX_LAYERS;i++)layers.add(secondLayer);
+            byte[] encoded=PageCodec.encode(new PageAsset(new int[RasterCodec.PIXELS],layers));
+            byte[] oversizedLayerCount=encoded.clone();
+            oversizedLayerCount[4]=(byte)(PageAsset.MAX_LAYERS+1);
+            try{
+                PageCodec.decode(oversizedLayerCount);
+                throw new AssertionError("HQ layer count above the maximum was accepted");
+            }catch(java.io.IOException expected){
+                check(expected.getMessage().equals("Invalid HQ image count"),"Exceeded layer cap for the wrong reason");
+            }
             check(encoded.length>30000,"HQ fixture must span packets");
             byte[] tiny=PageCodec.encode(new PageAsset(new int[RasterCodec.PIXELS],List.of(secondLayer)));
             ServerArtwork.handle(new Network.Request(102,Network.PUT,0,-1,token,0,0,"",tiny),ctx);
@@ -77,18 +88,19 @@ public final class DedicatedSmoke {
                             ServerArtwork.handle(new Network.Request(106,Network.GET,0,-1,Network.NONE,0,0,hash,new byte[0]),readContext);
                         }else{
                             check(reply.kind()==Network.IMAGE_PART,"Expected chunked image download");
+                            check(reply.artwork().pages().isEmpty(),"Image chunk repeated the book manifest");
                             var buffer=java.nio.ByteBuffer.wrap(reply.data());int total=buffer.getInt(),offset=buffer.getInt();
                             if(received==null)received=new ChunkTransfer(total);byte[] part=new byte[buffer.remaining()];buffer.get(part);received.append(offset,part);
                             if(received.complete()){
                                 check(Arrays.equals(encoded,received.finish()),"Persistent HQ bytes changed");
                                 try{
                                     PageAsset loaded=PageCodec.decode(received.finish());
-                                    check(loaded.layers().size()==2&&loaded.layers().getFirst().source().width()==512
+                                    check(loaded.layers().size()==16&&loaded.layers().getFirst().source().width()==512
                                             &&loaded.layers().getFirst().source().pixel(0)==0x7F123456
                                             &&loaded.layers().getLast().source().pixel(0)==0xFF42A5F5,"HQ layer pixels lost");
                                 }
                                 catch(java.io.IOException e){throw new AssertionError("HQ decode failed",e);}
-                                ServerArtwork.clear();Illustrations.LOG.info("DEDICATED SMOKE PASS: HQ chunk upload/download, malformed/oversized rejection, legacy-path rejection, serialized transfer to second player, store restart, exact source pixels");helper.succeed();return;
+                                ServerArtwork.clear();Illustrations.LOG.info("DEDICATED SMOKE PASS: 16 HQ layers uploaded and downloaded, 17 rejected, malformed/oversized rejection, legacy-path rejection, store restart, exact source pixels");helper.succeed();return;
                             }
                             ServerArtwork.handle(new Network.Request(106,Network.GET,0,-1,Network.NONE,received.position(),0,hash,new byte[0]),readContext);
                         }
@@ -98,7 +110,7 @@ public final class DedicatedSmoke {
             });
         });
     }
-    @GameTest(template="empty",timeoutTicks=100)
+    @GameTest(template="empty",batch="singlePacketPersistence",timeoutTicks=100)
     public static void artworkSecurityAndServerPersistence(GameTestHelper helper){
         var level=helper.getLevel();
         var creator=FakePlayerFactory.get(level,new GameProfile(UUID.randomUUID(),"ArtCreator"));
@@ -137,18 +149,48 @@ public final class DedicatedSmoke {
         ServerArtwork.handle(new Network.Request(22,Network.ORDER,0,-1,token,3,1,"",new byte[0],true),ctx);
         check(response.get().kind()==Network.SAVED&&Artwork.read(book).isAboveText(3),"Order-only save failed");
         check(response.get().hash().equals(hash),"Order toggle replaced the immutable image asset");
+        Artwork populated=Artwork.read(book);
+        for(int page=0;page<99;page++){
+            if(page!=3)populated=populated.with(page,hash);
+        }
+        populated.write(book);
+        ServerArtwork.handle(new Network.Request(23,Network.PUT,0,-1,token,99,populated.revision(),"",encoded),ctx);
+        check(response.get().kind()==Network.SAVED,"Saving artwork on page 100 failed: "+response.get().message());
+        var wire=new net.minecraft.network.RegistryFriendlyByteBuf(io.netty.buffer.Unpooled.buffer(),level.registryAccess());
+        Artwork acknowledged;
+        try {
+            Network.Reply.CODEC.encode(wire,response.get());
+            acknowledged=Network.Reply.CODEC.decode(wire).artwork();
+        } finally {
+            wire.release();
+        }
+        check(acknowledged.pages().size()==100&&hash.equals(acknowledged.pages().get(99)),
+                "The full illustrated book was not acknowledged");
+        ServerArtwork.handle(new Network.Request(24,Network.PUT,0,-1,token,100,populated.revision()+1,"",encoded),ctx);
+        check(response.get().kind()==Network.ERROR,"Page 101 accepted");
         ItemStack reloaded=ItemStack.parse(level.registryAccess(),book.save(level.registryAccess())).orElseThrow();
+        Artwork.validateForEditing(reloaded);
+        check(Artwork.read(reloaded).equals(Artwork.read(book))&&Artwork.read(reloaded).pageCount()==100,
+                "The full illustrated book did not survive serialization");
         reader.getInventory().selected=0;reader.getInventory().setItem(0,reloaded);
         creator.getInventory().setItem(0,ItemStack.EMPTY);
         ServerArtwork.logout(creator.getUUID());ServerArtwork.clear();
         // Recreate the world asset index after transferring a serialized book to a different player.
+        response.set(null);
         ServerArtwork.handle(new Network.Request(8,Network.GET,0,-1,Network.NONE,0,0,hash,new byte[0]),context(reader,response));
-        check(response.get().kind()==Network.IMAGE,"Other player could not load persistent artwork: "+response.get().message());
-        check(Arrays.equals(encoded,response.get().data()),"Artwork data changed during transfer");
-        check(response.get().artwork().isAboveText(3),"Text order lost on serialization/transfer/store restart");
-        ServerArtwork.clear();
-        Illustrations.LOG.info("DEDICATED SMOKE PASS: save, text, session/revision/access/malformed rejection, serialized transfer, offline creator, persistent asset reload");
-        helper.succeed();
+        helper.runAfterDelay(1,new Runnable(){
+            @Override public void run(){
+                Network.Reply reply=response.get();
+                if(reply==null){helper.runAfterDelay(1,this);return;}
+                check(reply.kind()==Network.IMAGE,"Other player could not load persistent artwork: "+reply.message());
+                check(Arrays.equals(encoded,reply.data()),"Artwork data changed during transfer");
+                check(reply.artwork().pages().isEmpty(),"Image payload repeated the book manifest");
+                check(Artwork.read(reloaded).isAboveText(3),"Text order lost on serialization/transfer/store restart");
+                ServerArtwork.clear();
+                Illustrations.LOG.info("DEDICATED SMOKE PASS: all 100 pages, page 101 rejected, text, session/revision/access/malformed rejection, serialized transfer, persistent asset reload");
+                helper.succeed();
+            }
+        });
     }
     private static IPayloadContext context(net.minecraft.server.level.ServerPlayer player,AtomicReference<Network.Reply> response){
         return (IPayloadContext)Proxy.newProxyInstance(IPayloadContext.class.getClassLoader(),new Class[]{IPayloadContext.class},(proxy,method,args)->{

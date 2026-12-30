@@ -7,9 +7,11 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.Filterable;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.item.component.WritableBookContent;
 import net.minecraft.world.level.block.entity.LecternBlockEntity;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
+import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.util.*;
 import java.util.concurrent.*;
@@ -17,7 +19,7 @@ import java.util.concurrent.*;
 public final class ServerArtwork {
     private record Session(UUID token,ItemStack book,int slot,int menu){}
     private record Key(UUID player,int request){}
-    private record Outgoing(byte[] bytes,String hash,long expires){}
+    private record Outgoing(byte[] bytes,String hash,long expires,CustomData authorizedData){}
     private static final class Upload {
         final Network.Request begin;final ChunkTransfer chunks;long updated=System.nanoTime();boolean committing;
         Upload(Network.Request begin,int size){this.begin=begin;chunks=new ChunkTransfer(size);}
@@ -28,6 +30,7 @@ public final class ServerArtwork {
     private static final Map<Key,Outgoing> outgoing=new HashMap<>();
     private static final Map<Key,Long> loading=new HashMap<>();
     private static final long BUFFER_BUDGET=2L*PageCodec.MAX_BYTES;
+    private static final Artwork NO_MANIFEST=new Artwork(0,Map.of());
     private static long reserved,generation;
     private static AssetStore store;
     private static ExecutorService worker;
@@ -51,16 +54,16 @@ public final class ServerArtwork {
             if(r.op()==Network.PART||r.op()==Network.GET&&r.page()>0)transferRate(player.getUUID(),r.data().length);
             else rate(player.getUUID());
             ItemStack book=target(player,r.slot(),r.menu(),r.op()!=Network.GET);
-            if(r.op()!=Network.GET)Artwork.validateForEditing(book);
-            Artwork art=Artwork.read(book);
             if(store==null)store=new AssetStore(player.server);
-            if(r.op()==Network.GET){get(r,context,player,art);return;}
+            if(r.op()==Network.GET){get(r,context,player,book);return;}
+            Artwork.validateForEditing(book);
+            Artwork art=Artwork.read(book);
             if(r.op()==Network.OPEN){
                 Session s=new Session(UUID.randomUUID(),book,r.slot(),r.menu());sessions.put(player.getUUID(),s);
                 reply(context,r,Network.SESSION,s.token,art,"","",new byte[0]);return;
             }
             Session session=validateSession(player,book,r,art);
-            if(r.page()<0||r.page()>=100)throw new IllegalArgumentException("Invalid book page");
+            if(r.page()<0||r.page()>=Artwork.MAX_PAGES)throw new IllegalArgumentException("Invalid book page");
             if(r.op()==Network.ORDER){
                 String hash=art.pages().get(r.page());
                 if(hash==null||r.data().length!=0)throw new IllegalArgumentException("No saved artwork to reorder");
@@ -71,7 +74,7 @@ public final class ServerArtwork {
                 int size=ChunkTransfer.number(r.data());
                 if(size<1||size>PageCodec.MAX_BYTES)throw new IllegalArgumentException("Artwork exceeds 33 MiB");
                 checkPageLimit(art,r.page(),true);reserve(size);uploads.put(player.getUUID(),new Upload(r,size));
-                progress(context,r,art,0);return;
+                progress(context,r,0);return;
             }
             if(r.op()==Network.PART||r.op()==Network.COMMIT){
                 Upload u=uploads.get(player.getUUID());
@@ -80,7 +83,7 @@ public final class ServerArtwork {
                 u.updated=System.nanoTime();
                 if(r.op()==Network.PART){
                     u.chunks.append(ChunkTransfer.partOffset(r.data()),ChunkTransfer.partBytes(r.data()));
-                    progress(context,r,art,u.chunks.position());return;
+                    progress(context,r,u.chunks.position());return;
                 }
                 byte[] bytes=u.chunks.finish();u.committing=true;AssetStore captured=store;long epoch=generation;
                 try{worker().execute(()->{
@@ -122,41 +125,57 @@ public final class ServerArtwork {
         }else player.inventoryMenu.broadcastChanges();
         reply(context,r,Network.SAVED,session.token,next,hash,"Saved",new byte[0]);
     }
-    private static void get(Network.Request r,IPayloadContext context,ServerPlayer player,Artwork art)throws Exception{
-        if(!art.pages().containsValue(r.hash()))throw new IllegalArgumentException("Artwork does not belong to this book");
+    private static void get(Network.Request r,IPayloadContext context,ServerPlayer player,ItemStack book)throws Exception{
         Key key=new Key(player.getUUID(),r.id());Outgoing cached=outgoing.get(key);
-        if(cached!=null){sendPart(r,context,art,key,cached);return;}
+        CustomData data=book.getOrDefault(DataComponents.CUSTOM_DATA,CustomData.EMPTY);
+        // The held book or lectern is checked on every request. Reparse only when its immutable data changes.
+        if(cached!=null&&cached.authorizedData==data){sendPart(r,context,key,cached);return;}
+        if(!Artwork.read(data).pages().containsValue(r.hash()))throw new IllegalArgumentException("Artwork does not belong to this book");
+        if(cached!=null){
+            var authorized=new Outgoing(cached.bytes,cached.hash,cached.expires,data);
+            outgoing.put(key,authorized);
+            sendPart(r,context,key,authorized);
+            return;
+        }
         if(loading.containsKey(key))throw new IllegalArgumentException("Artwork is still loading");
         if(r.page()!=0)throw new IllegalArgumentException("Artwork download expired; reopen the book");
         long size=store.size(r.hash());
-        if(size<=RasterCodec.MAX_BYTES&&!store.highResolution(r.hash())){reply(context,r,Network.IMAGE,Network.NONE,art,r.hash(),"",store.read(r.hash()));return;}
-        if(size>PageCodec.MAX_BYTES)throw new IllegalArgumentException("Invalid artwork file size");
+        if(size<6||size>PageCodec.MAX_BYTES)throw new IllegalArgumentException("Invalid artwork file size");
         if(outgoing.keySet().stream().filter(k->k.player.equals(player.getUUID())).count()
                 +loading.keySet().stream().filter(k->k.player.equals(player.getUUID())).count()>=2)
             throw new IllegalArgumentException("Too many active image downloads");
         reserve(size);loading.put(key,size);AssetStore captured=store;long epoch=generation;
         try{worker().execute(()->{
-            byte[] bytes=null;Exception failure=null;try{bytes=captured.read(r.hash());}catch(Exception e){failure=e;}
+            // Saved assets were validated on write. Verify their content hash here and decode once on the client.
+            byte[] bytes=null;Exception failure=null;try{bytes=captured.readVerified(r.hash());}catch(Exception e){failure=e;}
             byte[] result=bytes;Exception error=failure;
             player.server.execute(()->{
                 if(epoch!=generation)return;loading.remove(key);
                 try{
                     if(error!=null)throw error;
-                    ItemStack current=target(player,r.slot(),r.menu(),false);Artwork now=Artwork.read(current);
-                    if(!now.pages().containsValue(r.hash()))throw new IllegalArgumentException("Book changed during download");
-                    Outgoing transfer=new Outgoing(result,r.hash(),System.nanoTime()+120_000_000_000L);outgoing.put(key,transfer);
-                    sendPart(r,context,now,key,transfer);
+                    if(result.length!=size)throw new IOException("Artwork file size changed");
+                    ItemStack current=target(player,r.slot(),r.menu(),false);
+                    CustomData currentData=current.getOrDefault(DataComponents.CUSTOM_DATA,CustomData.EMPTY);
+                    if(currentData!=data&&!Artwork.read(currentData).pages().containsValue(r.hash()))
+                        throw new IllegalArgumentException("Book changed during download");
+                    if(result.length<=RasterCodec.MAX_BYTES&&result[3]==1){
+                        reply(context,r,Network.IMAGE,Network.NONE,NO_MANIFEST,r.hash(),"",result);
+                        reserved-=size;
+                        return;
+                    }
+                    Outgoing transfer=new Outgoing(result,r.hash(),System.nanoTime()+120_000_000_000L,currentData);outgoing.put(key,transfer);
+                    sendPart(r,context,key,transfer);
                 }catch(Exception e){outgoing.remove(key);reserved-=size;error(context,r,e);}
             });
         });}catch(RejectedExecutionException e){loading.remove(key);reserved-=size;throw new IllegalArgumentException("Artwork processor is busy; reopen the book shortly");}
     }
-    private static void sendPart(Network.Request r,IPayloadContext context,Artwork art,Key key,Outgoing transfer){
+    private static void sendPart(Network.Request r,IPayloadContext context,Key key,Outgoing transfer){
         int offset=r.page();
         if(!transfer.hash.equals(r.hash())||offset<0||offset>=transfer.bytes.length||offset%ChunkTransfer.CHUNK!=0)
             throw new IllegalArgumentException("Invalid artwork download offset");
         int count=Math.min(ChunkTransfer.CHUNK,transfer.bytes.length-offset);transferRate(key.player,count);
         byte[] bytes=ByteBuffer.allocate(count+8).putInt(transfer.bytes.length).putInt(offset).put(transfer.bytes,offset,count).array();
-        reply(context,r,Network.IMAGE_PART,Network.NONE,art,transfer.hash,"",bytes);
+        reply(context,r,Network.IMAGE_PART,Network.NONE,NO_MANIFEST,transfer.hash,"",bytes);
         if(offset+count==transfer.bytes.length){outgoing.remove(key);reserved-=transfer.bytes.length;}
     }
     private static Session validateSession(ServerPlayer player,ItemStack book,Network.Request r,Artwork art){
@@ -166,7 +185,8 @@ public final class ServerArtwork {
         if(r.revision()!=art.revision())throw new IllegalArgumentException("Artwork changed elsewhere; reopen illustration mode");return s;
     }
     private static void checkPageLimit(Artwork art,int page,boolean adding){
-        if(adding&&!art.pages().containsKey(page)&&art.pages().size()>=Artwork.MAX_PAGES)throw new IllegalArgumentException("Maximum 16 illustrated pages per book");
+        if(adding&&!art.pages().containsKey(page)&&art.pages().size()>=Artwork.MAX_PAGES)
+            throw new IllegalArgumentException("Maximum "+Artwork.MAX_PAGES+" illustrated pages per book");
     }
     private static ItemStack target(ServerPlayer player,int slot,int container,boolean editing){
         if(player.isSpectator())throw new IllegalArgumentException("Spectators cannot use artwork transfers");
@@ -181,7 +201,7 @@ public final class ServerArtwork {
         }
         if(!book.is(Items.WRITABLE_BOOK)&&(!book.is(Items.WRITTEN_BOOK)||editing))throw new IllegalArgumentException("Book is not editable");return book;
     }
-    private static void progress(IPayloadContext c,Network.Request r,Artwork art,int offset){reply(c,r,Network.PROGRESS,r.token(),art,"","",ChunkTransfer.number(offset));}
+    private static void progress(IPayloadContext c,Network.Request r,int offset){reply(c,r,Network.PROGRESS,r.token(),NO_MANIFEST,"","",ChunkTransfer.number(offset));}
     private static void reply(IPayloadContext c,Network.Request r,int kind,UUID token,Artwork art,String hash,String message,byte[] bytes){Network.reply(c,new Network.Reply(r.id(),kind,token,art,hash,message,bytes));}
     private static void error(IPayloadContext c,Network.Request r,Exception e){
         if(c.player() instanceof ServerPlayer player){
@@ -189,7 +209,7 @@ public final class ServerArtwork {
             if(u!=null&&!u.committing&&u.begin.id()==r.id()){uploads.remove(player.getUUID());reserved-=u.chunks.size();}
         }
         String message=e.getMessage()==null?"Artwork transfer failed":e.getMessage();if(message.length()>160)message=message.substring(0,160);
-        reply(c,r,Network.ERROR,Network.NONE,new Artwork(0,Map.of()),r.hash(),message,new byte[0]);
+        reply(c,r,Network.ERROR,Network.NONE,NO_MANIFEST,r.hash(),message,new byte[0]);
     }
     private static ExecutorService worker(){
         if(worker==null)worker=new ThreadPoolExecutor(1,1,0,TimeUnit.SECONDS,new ArrayBlockingQueue<>(3),r->{Thread t=new Thread(r,"Scholar artwork I/O");t.setDaemon(true);return t;});return worker;

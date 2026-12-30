@@ -3,7 +3,7 @@ import io.netty.buffer.Unpooled;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import org.junit.jupiter.api.Test;
-import java.util.Map;
+import java.util.HashMap;
 import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.*;
 class NetworkTest {
@@ -30,9 +30,11 @@ class NetworkTest {
             assertThrows(Exception.class,()->Network.Request.CODEC.decode(buffer));
         }finally{buffer.release();}
     }
-    @Test void replyManifestAndImageRoundTrip(){
+    @Test void fullBookReplyManifestRoundTrips(){
         var buffer=new RegistryFriendlyByteBuf(Unpooled.buffer(),RegistryAccess.EMPTY);
-        var reply=new Network.Reply(2,Network.SESSION,UUID.randomUUID(),new Artwork(3,Map.of(1,"a".repeat(64)),java.util.Set.of(1)),"","",new byte[0]);
+        var pages=new HashMap<Integer,String>();
+        for(int page=0;page<Artwork.MAX_PAGES;page++)pages.put(page,"a".repeat(64));
+        var reply=new Network.Reply(2,Network.SESSION,UUID.randomUUID(),new Artwork(3,pages,java.util.Set.of(99)),"","",new byte[0]);
         try{Network.Reply.CODEC.encode(buffer,reply);assertEquals(reply.artwork(),Network.Reply.CODEC.decode(buffer).artwork());}
         finally{buffer.release();}
     }

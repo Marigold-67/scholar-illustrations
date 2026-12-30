@@ -1,16 +1,19 @@
-# Scholar Illustrations 0.3.0 Beta
+# Scholar Illustrations 0.3.1 Beta
 
 For Minecraft 1.21.1 on NeoForge, with Java 21 and Scholar 1.2.9 through 1.2.11.
 
 ## What's new
 
-- **Multiple HQ PNGs per page.** Import up to eight images within the page's 32 MiB decoded image budget. Use the PNG selector to move, resize, or remove each image individually.
-- **Live PNG preview.** Switch between **HQ Original** and **LQ Pixelated** before placing the image. Drag to move it and pull a corner to resize it proportionally.
-- **Updated illustration editor.** The page sits in the center beside the drawing tools, over a dimmed live-world backdrop. Brush and eraser sizes use sliders, and the cursor previews the current stroke size.
-- **Simpler artwork options.** Change whether artwork sits above or below text, remove a PNG, or clear the draft from **Options**. Undo restores changes before saving.
+- **Illustrate all 100 pages** of a book, up from 16.
+- **Up to 16 HQ PNGs per page**, up from eight. HQ images still share a 32 MiB decoded budget per page; each image can be up to 2048 × 2048 pixels and each input PNG up to 8 MiB.
+- **Smoother artwork loading.** Only artwork for the visible spread is loaded, with image decoding and disk-cache lookups off the render thread. Previously viewed artwork can be reopened from the persistent local cache.
+- Improved image transfer scheduling and reduced redundant book-manifest processing.
 
-## Upgrading from 0.2.x
+## Testing
 
-Replace the previous Scholar Illustrations JAR with `scholar-illustrations-1.21.1-0.3.0-beta.jar` on the server and every client. Update them together because this release uses network protocol 4.
+Dedicated-server GameTests passed with Scholar 1.2.9, 1.2.10 and 1.2.11. An isolated singleplayer stress fixture contained 1,600 HQ images across 100 pages; the first and last spreads rendered all 32 images while loading just the two visible pages. In one local run, cold spreads rendered in about 1.45 seconds and a cached spread reopened from disk in 40 ms. Actual performance varies with artwork size, hardware, network latency and other mods. See [TEST-RESULTS.md](TEST-RESULTS.md) for the test scope.
 
-Existing illustrated books load directly. Keep the world's `data/scholar_illustrations/` folder with your world backup. Pages saved with multiple HQ images use the new SIA3 format.
+## Upgrading
+
+Replace the previous addon JAR with `scholar-illustrations-1.21.1-0.3.1-beta.jar` on the server and every client together. This update uses network protocol 5. Existing books and artwork carry over; keep the world's `data/scholar_illustrations/` folder in your world backup. Older builds do not support the expanded page and HQ-layer limits.
+

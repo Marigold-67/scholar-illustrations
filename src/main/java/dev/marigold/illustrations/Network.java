@@ -49,7 +49,7 @@ public final class Network {
                 Map<Integer,String> pages=new TreeMap<>();
                 Set<Integer> above=new HashSet<>();
                 for(int i=0;i<count;i++){int page=b.readVarInt();String hash=b.readUtf(64);
-                    if(page<0||page>=100||!RasterCodec.validHash(hash))throw new DecoderException("Invalid artwork manifest");
+                    if(page<0||page>=Artwork.MAX_PAGES||!RasterCodec.validHash(hash))throw new DecoderException("Invalid artwork manifest");
                     pages.put(page,hash);
                     if(b.readBoolean())above.add(page);
                 }
@@ -64,7 +64,7 @@ public final class Network {
         public Type<? extends CustomPacketPayload> type(){return TYPE;}
     }
     public static void register(RegisterPayloadHandlersEvent event) {
-        var registrar=event.registrar("4");
+        var registrar=event.registrar("5");
         registrar.playToServer(Request.TYPE,Request.CODEC,(p,c)->c.enqueueWork(()->ServerArtwork.handle(p,c)));
         registrar.playToClient(Reply.TYPE,Reply.CODEC,(p,c)->c.enqueueWork(()->clientReceiver.accept(p)));
     }

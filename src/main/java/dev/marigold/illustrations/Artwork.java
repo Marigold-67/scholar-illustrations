@@ -14,7 +14,7 @@ import java.util.HashSet;
 /** Vanilla custom_data keeps unknown illustration metadata readable without this addon. */
 public record Artwork(int revision, Map<Integer,String> pages, Set<Integer> aboveText) {
     public static final String KEY = "scholar_illustrations";
-    public static final int MAX_PAGES = 16;
+    public static final int MAX_PAGES = 100;
     public Artwork(int revision,Map<Integer,String> pages){this(revision,pages,Set.of());}
     public Artwork {
         pages = Map.copyOf(pages);aboveText=Set.copyOf(aboveText);
@@ -22,7 +22,10 @@ public record Artwork(int revision, Map<Integer,String> pages, Set<Integer> abov
     }
     public boolean isAboveText(int page){return aboveText.contains(page);}
     public static Artwork read(ItemStack book) {
-        return read(book.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY).copyTag().getCompound(KEY));
+        return read(book.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY));
+    }
+    public static Artwork read(CustomData data) {
+        return read(data.copyTag().getCompound(KEY));
     }
     public static void validateForEditing(ItemStack book) {
         CompoundTag root=book.getOrDefault(DataComponents.CUSTOM_DATA,CustomData.EMPTY).copyTag();
@@ -41,7 +44,7 @@ public record Artwork(int revision, Map<Integer,String> pages, Set<Integer> abov
         for (int i=0;i<Math.min(MAX_PAGES,list.size());i++) {
             CompoundTag entry=list.getCompound(i); int page=entry.getInt("page");
             String hash=entry.getString("hash");
-            if (page>=0 && page<100 && RasterCodec.validHash(hash)) {
+            if (page>=0 && page<MAX_PAGES && RasterCodec.validHash(hash)) {
                 pages.put(page,hash);if(entry.getBoolean("above_text"))above.add(page);else above.remove(page);
             }
         }
@@ -59,16 +62,21 @@ public record Artwork(int revision, Map<Integer,String> pages, Set<Integer> abov
     public void write(ItemStack book) {
         CustomData.update(DataComponents.CUSTOM_DATA,book,tag->tag.put(KEY,tag()));
     }
-    public int pageCount() { return pages.keySet().stream().mapToInt(x->x+1).max().orElse(0); }
+    public int pageCount() {
+        int count=0;
+        for(int page:pages.keySet())count=Math.max(count,page+1);
+        return count;
+    }
     public Artwork with(int page,String hash) {
         return with(page,hash,isAboveText(page));
     }
     public Artwork with(int page,String hash,boolean above) {
+        if(page<0||page>=MAX_PAGES)throw new IllegalArgumentException("Invalid book page");
         Map<Integer,String> updated=new TreeMap<>(pages);
         Set<Integer> order=new HashSet<>(aboveText);
         if (hash.isEmpty()) updated.remove(page); else updated.put(page,hash);
         if(!hash.isEmpty()&&above)order.add(page);else order.remove(page);
-        if(updated.size()>MAX_PAGES)throw new IllegalArgumentException("Maximum 16 illustrated pages per book");
+        if(updated.size()>MAX_PAGES)throw new IllegalArgumentException("Maximum "+MAX_PAGES+" illustrated pages per book");
         return new Artwork(revision+1,updated,order);
     }
 }

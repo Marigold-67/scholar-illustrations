@@ -1,4 +1,4 @@
-# Scholar Illustrations - 0.3.0-beta
+# Scholar Illustrations - 0.3.1-beta
 
 Scholar Illustrations adds drawing and PNG illustration tools to Scholar's book editor. See TEST-RESULTS.md for beta verification.
 
@@ -6,7 +6,7 @@ Scholar Illustrations adds drawing and PNG illustration tools to Scholar's book 
 
 1. Stop Minecraft / the server. When upgrading, remove the previous Scholar Illustrations addon JAR from mods first; keep Scholar itself installed.
 2. Keep or install **Scholar 1.2.9, 1.2.10, or 1.2.11 for NeoForge / Minecraft 1.21.1** on the server and each client. Use the same Scholar version on all sides.
-3. Put **scholar-illustrations-1.21.1-0.3.0-beta.jar** into `mods` on the server and every player's client.
+3. Put **scholar-illustrations-1.21.1-0.3.1-beta.jar** into `mods` on the server and every player's client.
 4. Start the server and clients. All sides need the same addon version.
 
 Requires Java 21, Minecraft 1.21.1, and NeoForge 21.1.250 or later in the 21.1 branch. Built and runtime-tested against **21.1.259**. Other 21.1 versions in the declared range were not independently tested. Unsupported Scholar versions are rejected by NeoForge's dependency screen.
@@ -17,7 +17,7 @@ Requires Java 21, Minecraft 1.21.1, and NeoForge 21.1.250 or later in the 21.1 b
 
 Books and world artwork saved by 0.2.1-dev and later carry over directly.
 
-Multi-image pages use the SIA3 asset format and require network protocol 4. Update this addon on the server and every client. Existing SIA1/SIA2 artwork loads directly. Old pages default to Below text. Changing text order stores only book metadata and uses no extra artwork quota. Keep the world artwork folder. Images flattened by an older release must be reimported from the original PNG to recover detail.
+This release uses network protocol 5. Update the server and every client together before using books with more than 16 illustrated pages or more than eight HQ layers on a page. Existing SIA1, SIA2, and SIA3 artwork loads directly. Old pages default to Below text. Changing text order stores only book metadata and uses no extra artwork quota. Keep the world artwork folder. Images flattened by an older release must be reimported from the original PNG to recover detail.
 
 ## Using illustrations
 
@@ -37,12 +37,12 @@ Illustrations render below or above Scholar's normal text according to each page
 | Limit | Value |
 | --- | --- |
 | Freehand drawing | 114 × 128 pixels, RGBA4444 (16 levels/channel including alpha) |
-| Preserved HQ PNG | Up to eight per page, each up to 2048 × 2048, with a combined 32 MiB decoded limit |
+| Preserved HQ PNG | Up to 16 per page, each up to 2048 × 2048, with a combined 32 MiB decoded limit |
 | Input PNG file | At most 8 MiB; dimension limits checked before decoding |
 | Display placement | Fits within the 114 × 128 page area; original pixels remain separate |
 | Encoded page asset | At most 33 MiB |
-| Network chunks | 24 KiB each, at most four packets per client tick, four in flight |
-| Illustrated pages per book | 16, on any of its 100 page indices |
+| Network chunks | 24 KiB each, up to five chunks per client tick including at most four upload chunks, up to 16 download chunks in flight |
+| Illustrated pages per book | All 100 Scholar page slots |
 | Server world assets | 512 MiB |
 | New unique uploads per player | 64 MiB cumulative |
 | Server request limits | 12 control requests/s; 256 transfer operations/s and 4 MiB/s per player |
@@ -51,6 +51,8 @@ Illustrations render below or above Scholar's normal text according to each page
 | Client disk cache | Approximately 64 MiB; large writes trigger trimming immediately |
 
 HQ preserves the decoded source pixels even when placed small. Visible detail is still limited by the on-screen page size, display resolution and Minecraft GUI scale. Enlarging it later can use the original detail; resizing repeatedly does not degrade it. Drawing and HQ-off imports remain pixel-art resolution. HQ transparency is preserved; imported image metadata is discarded. Only processed artwork pixels and placement are sent, never filenames, local paths or unrelated files. The source PNG may be deleted after import. Animated PNGs are not supported as animations.
+
+The reader loads artwork for the visible spread. Previously viewed page assets can reopen from the client disk cache, including after a client restart.
 
 ## Backups, moving worlds, and removal
 
@@ -83,7 +85,7 @@ Install a **JDK 21** (not only Java 8), set `JAVA_HOME` to it, then run:
 
 On Linux/macOS: `bash ./gradlew clean build`. The Gradle 8.10.2 wrapper is included. First build downloads NeoForge, Minecraft development artifacts/assets, Scholar, and test libraries and can require over 1 GiB of downloads. Nothing is installed into your existing Minecraft profiles.
 
-The installable JAR is `build/libs/scholar-illustrations-1.21.1-0.3.0-beta.jar`.
+The installable JAR is `build/libs/scholar-illustrations-1.21.1-0.3.1-beta.jar`.
 
 Development checks, each in its own isolated run directory:
 

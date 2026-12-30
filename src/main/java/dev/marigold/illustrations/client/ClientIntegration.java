@@ -2,7 +2,6 @@ package dev.marigold.illustrations.client;
 
 import dev.marigold.illustrations.*;
 import dev.marigold.illustrations.integration.*;
-import com.mojang.blaze3d.systems.RenderSystem;
 import io.github.mortuusars.scholar.client.gui.screen.SpreadBookScreen;
 import io.github.mortuusars.scholar.client.gui.screen.edit.SpreadBookEditScreen;
 import io.github.mortuusars.scholar.client.gui.screen.view.SpreadBookViewScreen;
@@ -13,8 +12,10 @@ import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.MenuAccess;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.component.CustomData;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
@@ -28,11 +29,16 @@ import java.util.*;
 @Mod(value=Illustrations.ID,dist=Dist.CLIENT)
 public final class ClientIntegration {
     private static final Minecraft MC=Minecraft.getInstance();
+    private static final int DOWNLOAD_WINDOW=16;
+    private static final int CHUNKS_PER_TICK=5;
+    private static final int UPLOAD_CHUNKS_PER_TICK=4;
+    private static final int MAX_PENDING_PAGES=2;
     private static Context current;
     private static int sequence;
     // Client-session preference only; independent of Scholar's own tools/configuration.
     private static boolean toolsExpanded;
-    private static final Map<Integer,Download> downloads=new HashMap<>();
+    private static final Map<Integer,Download> downloads=new LinkedHashMap<>();
+    private static int lastDownloadId=-1;
     private static final Set<String> failed=new HashSet<>();
     static final class Context {
         final SpreadBookScreen screen; final int slot,menu;
@@ -42,6 +48,8 @@ public final class ClientIntegration {
         IllustrationPanel panel;
         Upload upload;
         boolean aboveText;
+        private CustomData cachedData;
+        private Artwork cachedArtwork;
         Context(SpreadBookScreen screen) {
             this.screen=screen;
             slot=screen instanceof HandAccess hand?hand.illustrations$slot():
@@ -50,9 +58,17 @@ public final class ClientIntegration {
         }
         ItemStack book(){return screen instanceof EditAccess edit?edit.illustrations$book():
                 screen instanceof SpreadBookViewScreen view?view.getBookAccess().getBook():ItemStack.EMPTY;}
+        Artwork artwork(){
+            CustomData data=book().getOrDefault(DataComponents.CUSTOM_DATA,CustomData.EMPTY);
+            if(data!=cachedData){
+                cachedData=data;
+                cachedArtwork=Artwork.read(data);
+            }
+            return cachedArtwork;
+        }
         void send(int op,int page,byte[] data,String hash){
             pending=++sequence;
-            PacketDistributor.sendToServer(new Network.Request(pending,op,slot,menu,token,page,Artwork.read(book()).revision(),hash,data,aboveText));
+            PacketDistributor.sendToServer(new Network.Request(pending,op,slot,menu,token,page,artwork().revision(),hash,data,aboveText));
         }
     }
     private static final class Upload {
@@ -156,14 +172,14 @@ public final class ClientIntegration {
             try{
                 if(!requested.hash.equals(reply.hash())||reply.kind()==Network.ERROR)throw new IllegalArgumentException();
                 if(reply.kind()==Network.IMAGE){
-                    downloads.remove(reply.id());ClientAssets.accept(reply.hash(),reply.data(),message->failed.add(requested.hash));
+                    downloads.remove(reply.id());ClientAssets.accept(reply.hash(),reply.data(),()->failed.add(requested.hash));
                 }else if(reply.kind()==Network.IMAGE_PART){
                     var buffer=java.nio.ByteBuffer.wrap(reply.data());int total=buffer.getInt(),offset=buffer.getInt();
                     if(requested.chunks==null){requested.chunks=new ChunkTransfer(total);requested.next=ChunkTransfer.CHUNK;}
                     if(requested.chunks.size()!=total)throw new IllegalArgumentException();
                     byte[] bytes=new byte[buffer.remaining()];buffer.get(bytes);requested.chunks.append(offset,bytes);
                     if(requested.chunks.complete()){
-                        downloads.remove(reply.id());ClientAssets.accept(reply.hash(),requested.chunks.finish(),message->failed.add(requested.hash));
+                        downloads.remove(reply.id());ClientAssets.accept(reply.hash(),requested.chunks.finish(),()->failed.add(requested.hash));
                     }
                 }else throw new IllegalArgumentException();
             }catch(Exception e){downloads.remove(reply.id());failed.add(requested.hash);}
@@ -191,10 +207,16 @@ public final class ClientIntegration {
     }
     static ClientAssets.Image image(Context context,String hash) {
         ClientAssets.Image image=ClientAssets.get(hash);
-        if(image!=null||ClientAssets.loading(hash)||failed.contains(hash)||downloads.values().stream().anyMatch(d->d.hash.equals(hash))||downloads.size()>=2)return image;
+        if(image!=null||ClientAssets.loading(hash)||failed.contains(hash))return image;
+        if(ClientAssets.pending()+downloads.size()>=MAX_PENDING_PAGES)return null;
+        for(Download download:downloads.values())if(download.hash.equals(hash))return null;
+        if(ClientAssets.checkDisk(hash))return null;
         int id=++sequence;downloads.put(id,new Download(context,hash));
         PacketDistributor.sendToServer(new Network.Request(id,Network.GET,context.slot,context.menu,Network.NONE,0,0,hash,new byte[0]));
         return null;
+    }
+    public static int illustratedPageCount(SpreadBookScreen screen,ItemStack book){
+        return (current!=null&&current.screen==screen?current.artwork():Artwork.read(book)).pageCount();
     }
     static boolean missing(String hash){return failed.contains(hash);}
     public static void renderArt(SpreadBookScreen screen,GuiGraphics graphics) {
@@ -203,10 +225,12 @@ public final class ClientIntegration {
     public static void renderArt(SpreadBookScreen screen,GuiGraphics graphics,boolean aboveText) {
         if(current==null||current.screen!=screen)current=new Context(screen);
         SpreadAccess spread=(SpreadAccess)screen;
-        Artwork artwork=Artwork.read(current.book());
+        Artwork artwork=current.artwork();
+        int firstPage=spread.illustrations$spread()*2;
+        if(artwork.pages().isEmpty()||aboveText&&!artwork.isAboveText(firstPage)&&!artwork.isAboveText(firstPage+1))return;
         if(aboveText){graphics.flush();graphics.pose().pushPose();graphics.pose().translate(0,0,10);}
         for(int side=0;side<2;side++){
-            int page=spread.illustrations$spread()*2+side;
+            int page=firstPage+side;
             String hash=artwork.pages().get(page);
             if(hash==null)continue;
             if(artwork.isAboveText(page)!=aboveText)continue;
@@ -220,25 +244,40 @@ public final class ClientIntegration {
         if(aboveText){graphics.flush();graphics.pose().popPose();}
     }
     private static void pump(){
-        int budget=4;
+        int budget=CHUNKS_PER_TICK;
         if(current!=null&&current.upload!=null){
             Upload u=current.upload;
             if(u.begun&&!u.committed){
-                while(budget>0&&u.sent<u.bytes.length&&u.sent-u.acknowledged<4*ChunkTransfer.CHUNK){
-                    sendUpload(Network.PART,ChunkTransfer.part(u.bytes,u.sent));u.sent+=Math.min(ChunkTransfer.CHUNK,u.bytes.length-u.sent);budget--;
+                int uploadBudget=UPLOAD_CHUNKS_PER_TICK;
+                while(uploadBudget>0&&u.sent<u.bytes.length&&u.sent-u.acknowledged<UPLOAD_CHUNKS_PER_TICK*ChunkTransfer.CHUNK){
+                    sendUpload(Network.PART,ChunkTransfer.part(u.bytes,u.sent));u.sent+=Math.min(ChunkTransfer.CHUNK,u.bytes.length-u.sent);
+                    uploadBudget--;budget--;
                 }
                 if(u.acknowledged==u.bytes.length){u.committed=true;sendUpload(Network.COMMIT,new byte[0]);}
             }
         }
-        for(var entry:downloads.entrySet()){
-            Download d=entry.getValue();if(d.chunks==null)continue;
-            while(budget>0&&d.next<d.chunks.size()&&d.next-d.chunks.position()<4*ChunkTransfer.CHUNK){
-                PacketDistributor.sendToServer(new Network.Request(entry.getKey(),Network.GET,d.context.slot,d.context.menu,Network.NONE,d.next,0,d.hash,new byte[0]));
-                d.next+=ChunkTransfer.CHUNK;budget--;
-            }
+        while(budget>0&&pumpDownload()){
+            budget--;
         }
     }
+    private static boolean pumpDownload(){
+        Map.Entry<Integer,Download> next=null;
+        int inFlight=0;
+        for(var entry:downloads.entrySet()){
+            Download d=entry.getValue();
+            if(d.chunks==null)continue;
+            inFlight+=d.next-d.chunks.position();
+            if(d.next>=d.chunks.size())continue;
+            if(next==null||next.getKey()==lastDownloadId)next=entry;
+        }
+        if(next==null||inFlight>=DOWNLOAD_WINDOW*ChunkTransfer.CHUNK)return false;
+        Download d=next.getValue();
+        lastDownloadId=next.getKey();
+        PacketDistributor.sendToServer(new Network.Request(lastDownloadId,Network.GET,d.context.slot,d.context.menu,Network.NONE,d.next,0,d.hash,new byte[0]));
+        d.next+=ChunkTransfer.CHUNK;
+        return true;
+    }
     private static void sendUpload(int op,byte[] bytes){
-        Context c=current;PacketDistributor.sendToServer(new Network.Request(c.pending,op,c.slot,c.menu,c.token,c.page,Artwork.read(c.book()).revision(),"",bytes,c.aboveText));
+        Context c=current;PacketDistributor.sendToServer(new Network.Request(c.pending,op,c.slot,c.menu,c.token,c.page,c.artwork().revision(),"",bytes,c.aboveText));
     }
 }

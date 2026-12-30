@@ -3,7 +3,7 @@ plugins {
     id 'net.neoforged.moddev' version '2.0.148'
 }
 group = 'dev.marigold'
-version = '0.3.0-beta'
+version = '0.3.1-beta'
 base { archivesName = 'scholar-illustrations-1.21.1' }
 java { toolchain.languageVersion = JavaLanguageVersion.of(21); withSourcesJar() }
 repositories { maven { url = 'https://api.modrinth.com/maven' }; mavenCentral() }
@@ -32,10 +32,12 @@ if (project.hasProperty('smokeTest')) {
         programArguments.addAll '--width', '1000', '--height', '700'
         systemProperty 'scholar_illustrations.smokeTest', 'true'
         if (project.hasProperty('smokeReload')) systemProperty 'scholar_illustrations.smokeReload', 'true'
+        if (project.hasProperty('smokeStress')) systemProperty 'scholar_illustrations.smokeStress', 'true'
         if (project.hasProperty('smokeExisting')) systemProperty 'scholar_illustrations.smokeExisting', project.property('smokeExisting')
     }
     tasks.named('runClient').configure {
-        def reportName = project.hasProperty('smokeExisting') ? 'smoke-existing-book.txt' :
+        def reportName = project.hasProperty('smokeStress') ? 'smoke-stress-results.txt' :
+                project.hasProperty('smokeExisting') ? 'smoke-existing-book.txt' :
                 project.hasProperty('smokeReload') ? 'smoke-client-restart.txt' : 'smoke-results.txt'
         def report = file('run-smoke/' + reportName)
         doFirst { java.nio.file.Files.deleteIfExists(report.toPath()) }

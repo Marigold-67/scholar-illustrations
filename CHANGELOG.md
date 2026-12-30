@@ -1,5 +1,13 @@
 # Changes
 
+## 0.3.1-beta
+
+- Illustrate all 100 pages in a book and keep up to 16 HQ PNGs on each page within the 32 MiB decoded budget.
+- Prepare saved artwork textures and check the local artwork cache off the render thread.
+- Serve artwork from the server worker and skip a redundant full decode during downloads. A wider download window keeps both visible pages moving while keeping the existing rate and memory caps.
+- Reuse the parsed artwork manifest while the book data is unchanged and omit it from image chunks and upload progress replies.
+- Read artwork from earlier releases. Update the server and every client together to network protocol 5.
+
 ## 0.3.0-beta
 
 - Keep up to eight HQ PNGs on each page within a combined 32 MiB decoded image budget. Use the PNG selector to edit or remove individual layers.

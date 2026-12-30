@@ -44,7 +44,7 @@ import java.util.concurrent.CompletableFuture;
 @EventBusSubscriber(modid=Illustrations.ID,value=Dist.CLIENT)
 public final class ClientSmoke {
     private static int state,ticks,total;
-    private static String world,firstHash,secondHash;
+    private static String world,firstHash,secondHash,initialHqHash;
     private static BlockPos chest;
     private static CompletableFuture<Void> task;
     private static final StringBuilder result=new StringBuilder();
@@ -158,7 +158,7 @@ public final class ClientSmoke {
         check(above?visible==0:visible>5,"Wrong text order: above="+above+", visible="+visible+", covered="+covered);
     }
     @SubscribeEvent public static void tick(ClientTickEvent.Post event){
-        if(!Boolean.getBoolean("scholar_illustrations.smokeTest")||complete)return;
+        if(!Boolean.getBoolean("scholar_illustrations.smokeTest")||Boolean.getBoolean("scholar_illustrations.smokeStress")||complete)return;
         Minecraft mc=Minecraft.getInstance();ticks++;total++;
         try{
             if(total>18000)throw new AssertionError("Smoke run timed out in phase "+state);
@@ -283,6 +283,7 @@ public final class ClientSmoke {
                     assertImportedImageVisible();
                     pass("Imported transparent PNG is visibly rendered beside drawing on the writable book page");
                     check(!firstHash.equals(secondHash),"PNG did not alter stored artwork");
+                    initialHqHash=secondHash;
                     check(ctx.book().get(DataComponents.WRITABLE_BOOK_CONTENT).pages().getFirst().raw().contains("\u00a7lJournal"),"Text formatting was lost");
                     pass("PNG plus drawing saved without original file; Scholar formatting retained");
                     press("Draw L");state=24;ticks=0;
@@ -320,21 +321,24 @@ public final class ClientSmoke {
                         var level=server.overworld();level.getChunkAt(chest);
                         ItemStack recovered=((ChestBlockEntity)level.getBlockEntity(chest)).getItem(0).copy();
                         check(secondHash.equals(Artwork.read(recovered).pages().get(0)),"World reload lost manifest");
+                        Artwork.read(recovered).with(1,initialHqHash).write(recovered);
                         var player=server.getPlayerList().getPlayer(uuid);player.getInventory().setItem(0,recovered);player.inventoryMenu.broadcastChanges();
                     });next();
                 }
                 case 12->{
                     if(!task.isDone())return;task.join();
-                    if(!mc.player.getMainHandItem().is(Items.WRITTEN_BOOK))return;
-                    // Remove local cached image so re-reading must fetch from the restarted server.
-                    Files.deleteIfExists(mc.gameDirectory.toPath().resolve("cache/scholar_illustrations/"+secondHash+".sia"));ClientAssets.clear();
+                    if(!initialHqHash.equals(Artwork.read(mc.player.getMainHandItem()).pages().get(1)))return;
+                    // Clear both local assets to exercise a cold load of the visible spread.
+                    Files.deleteIfExists(mc.gameDirectory.toPath().resolve("cache/scholar_illustrations/"+secondHash+".sia"));
+                    Files.deleteIfExists(mc.gameDirectory.toPath().resolve("cache/scholar_illustrations/"+initialHqHash+".sia"));
+                    ClientAssets.clear();
                     mc.setScreen(new InHandSpreadBookViewScreen(BookViewAccess.fromItem(mc.player.getMainHandItem()),0xFFFFFF,InteractionHand.MAIN_HAND));next();
                 }
                 case 13->{
-                    if(ClientAssets.get(secondHash)==null){ticks=0;return;}
+                    if(ClientAssets.get(secondHash)==null||ClientAssets.get(initialHqHash)==null)return;
                     check(Artwork.read(mc.player.getMainHandItem()).isAboveText(0),"Restart lost text order");
                     assertTextOrder(true,"order-after-world-restart.png");
-                    pass("Book recovered from chest after server restart; artwork re-downloaded from persistent server assets");
+                    pass("Written book recovered after server restart; both visible pages load from a cold cache");
                     var props=new java.util.Properties();props.setProperty("world",world);props.setProperty("hash",secondHash);
                     try(var stream=Files.newOutputStream(mc.gameDirectory.toPath().resolve("smoke-reload.properties"))){props.store(stream,"Isolated development test fixture");}
                     result.append("NOT TESTED: native file picker interaction; two independent clients; dedicated WinterNode; 170-mod pack.\n");write();

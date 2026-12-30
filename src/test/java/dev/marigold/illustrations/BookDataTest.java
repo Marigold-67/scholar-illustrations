@@ -42,9 +42,10 @@ class BookDataTest {
     }
     @Test void pageBudgetAndDeleteAreEnforced(){
         Artwork artwork=new Artwork(0,Map.of());
-        for(int i=0;i<16;i++)artwork=artwork.with(i,"a".repeat(64));
-        Artwork full=artwork;assertThrows(IllegalArgumentException.class,()->full.with(16,"b".repeat(64)));
-        assertEquals(15,artwork.with(0,"").pages().size());
+        for(int i=0;i<100;i++)artwork=artwork.with(i,"a".repeat(64));
+        Artwork full=artwork;assertThrows(IllegalArgumentException.class,()->full.with(100,"b".repeat(64)));
+        assertEquals(100,Artwork.read(artwork.tag()).pages().size());
+        assertEquals(99,artwork.with(0,"").pages().size());
     }
     @Test void futureArtworkFormatsArePreservedAndRejectedForEditing(){
         ItemStack book=new ItemStack(Items.WRITABLE_BOOK);CompoundTag root=new CompoundTag(),future=new CompoundTag();

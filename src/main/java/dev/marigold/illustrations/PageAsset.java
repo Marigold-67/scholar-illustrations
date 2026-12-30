@@ -4,7 +4,7 @@ import java.util.List;
 
 /** Pixel drawing plus independently positioned lossless images, back to front. */
 public record PageAsset(int[] drawing, List<Layer> layers) {
-    public static final int MAX_LAYERS=8;
+    public static final int MAX_LAYERS=16;
     public static final long MAX_IMAGE_BYTES=32L*1024*1024;
 
     public PageAsset {

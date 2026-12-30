@@ -1,5 +1,18 @@
 # Test results
 
+## 0.3.1-beta verification
+
+30 December 2026. Java 21, Minecraft 1.21.1, and NeoForge 21.1.259.
+
+| Area | Result |
+| --- | --- |
+| Dedicated server | All three GameTests passed independently with Scholar 1.2.9, 1.2.10, and 1.2.11. Saving page 100 and transferring 16 HQ layers succeeded. Page 101 and a 17-layer header were rejected. |
+| Singleplayer | The Scholar 1.2.11 GUI checks covered drawing, HQ and LQ imports, multiple images, text layering, signing, and cold loading both visible pages after a world restart. A separate Minecraft process reopened the saved book and disk cache. |
+| Stress fixture | 100 pages held 1,600 HQ layers in 45.1 MiB of encoded assets. Opening the book and jumping to the last spread each loaded two pages. All 32 images on each tested spread rendered. |
+| Local timing | Both cold spreads rendered in about 1.45 seconds each. The first spread reopened from disk in 40 ms with its two server files unavailable and the in-memory cache cleared. |
+
+The stress run used Scholar 1.2.11 with the singleplayer test transport in an isolated world. The figures come from one local run and do not measure remote latency or a 300-mod pack. To run the fixture in a configured development workspace, use `gradlew runClient -PsmokeTest -PsmokeStress`.
+
 ## 0.3.0-beta release verification
 
 23 December 2026. Java 21, Minecraft 1.21.1, and NeoForge 21.1.259.
